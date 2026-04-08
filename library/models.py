@@ -1,5 +1,7 @@
+from datetime import timedelta
 from django.db import models
 from django.contrib.auth.models import User
+
 
 class Author(models.Model):
     first_name = models.CharField(max_length=100)
@@ -41,6 +43,29 @@ class Loan(models.Model):
     loan_date = models.DateField(auto_now_add=True)
     return_date = models.DateField(null=True, blank=True)
     is_returned = models.BooleanField(default=False)
+    due_date = models.DateField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.book.title} loaned to {self.member.user.username}"
+    
+    def due_date_default(self):
+        return self.loan_date + timedelta(days=14)
+    
+    def save(self, *args, **kwargs):
+        if self.due_date is None:
+            self.due_date = self.due_date_default()
+        super().save(*args, **kwargs)
+
+
+class Reminder(models.Model):
+    REMINDER_CHOICES = {
+        ('overdue', 'Overdue')
+    }
+    loan = models.ForeignKey(Loan, related_name='reminder', on_delete=models.CASCADE)
+    reminder_type = models.CharField(max_length=50, choices=REMINDER_CHOICES)
+    sent_at = models.DateTimeField()
+    
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['loan', 'reminder_type'], name='unique_loan_per_reminder')
+        ]

@@ -5,6 +5,7 @@ from .serializers import AuthorSerializer, BookSerializer, MemberSerializer, Loa
 from rest_framework.decorators import action
 from django.utils import timezone
 from .tasks import send_loan_notification
+from django.db import transaction
 
 class AuthorViewSet(viewsets.ModelViewSet):
     queryset = Author.objects.all()
@@ -14,6 +15,7 @@ class BookViewSet(viewsets.ModelViewSet):
     queryset = Book.objects.all()
     serializer_class = BookSerializer
 
+    @transaction.atomic
     @action(detail=True, methods=['post'])
     def loan(self, request, pk=None):
         book = self.get_object()
@@ -27,7 +29,7 @@ class BookViewSet(viewsets.ModelViewSet):
         loan = Loan.objects.create(book=book, member=member)
         book.available_copies -= 1
         book.save()
-        send_loan_notification.delay(loan.id)
+        transaction.on_commit(lambda: send_loan_notification.delay(loan.id))
         return Response({'status': 'Book loaned successfully.'}, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
